@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   HiBuildingOffice,
   HiMagnifyingGlass,
@@ -10,72 +10,62 @@ import {
   HiEnvelope,
   HiMapPin
 } from 'react-icons/hi2';
+import { apiFetch, authHeader } from '../../lib/api';
+import { getAdminToken } from '../../lib/auth';
 
 const GestionGarages = () => {
   const [filter, setFilter] = useState('tous'); // tous, actifs, premium, inactifs
   const [searchTerm, setSearchTerm] = useState('');
+  const [garages, setGarages] = useState([]);
+  const [loading, setLoading] = useState(false);
 
   // Données statiques pour l'exemple
-  const garages = [
-    {
-      id: 1,
-      nom: 'Garage Auto Excellence',
-      ville: 'Cotonou',
-      pays: 'Bénin',
-      telephone: '+229 96 45 23 10',
-      email: 'contact@garage-excellence.bj',
-      rccm: 'BJ-123-456-7890-AB',
-      statut: 'actif',
-      premium: true,
-      dateInscription: '2023-12-15',
-      noteMoyenne: 4.8
-    },
-    {
-      id: 2,
-      nom: 'Mécanique Express',
-      ville: 'Lomé',
-      pays: 'Togo',
-      telephone: '+228 97 12 34 56',
-      email: 'contact@mecanique-express.tg',
-      rccm: 'TG-987-654-3210-XY',
-      statut: 'actif',
-      premium: false,
-      dateInscription: '2024-01-10',
-      noteMoyenne: 4.5
-    },
-    {
-      id: 3,
-      nom: 'Auto Service Plus',
-      ville: 'Cotonou',
-      pays: 'Bénin',
-      telephone: '+229 95 67 89 01',
-      email: 'contact@autoservice.bj',
-      rccm: 'BJ-456-789-0123-CD',
-      statut: 'inactif',
-      premium: false,
-      dateInscription: '2023-11-20',
-      noteMoyenne: 4.2
-    },
-    {
-      id: 4,
-      nom: 'Garage Premium Auto',
-      ville: 'Porto-Novo',
-      pays: 'Bénin',
-      telephone: '+229 98 76 54 32',
-      email: 'contact@premiumauto.bj',
-      rccm: 'BJ-789-012-3456-EF',
-      statut: 'actif',
-      premium: true,
-      dateInscription: '2024-01-05',
-      noteMoyenne: 4.9
+
+  const mapGarage = (g) => ({
+    id: g.id,
+    nom: g.raison_sociale,
+    ville: g.ville,
+    pays: g.pays,
+    telephone: g.telephone,
+    email: g.email,
+    rccm: g.rccm_ifu,
+    statut: g.status,
+    premium: Boolean(g.is_premium),
+    dateInscription: g.created_at,
+    noteMoyenne: 0,
+  });
+
+  const loadGarages = async () => {
+    const token = getAdminToken();
+    if (!token) return;
+
+    setLoading(true);
+    try {
+      const data = await apiFetch('/api/admin/garages', {
+        headers: {
+          ...authHeader(token),
+        },
+      });
+
+      const items = Array.isArray(data?.data) ? data.data : [];
+      setGarages(items.map(mapGarage));
+    } catch (e) {
+      console.error(e);
+      alert(e?.data?.message || e.message || 'Erreur chargement garages');
+    } finally {
+      setLoading(false);
     }
-  ];
+  };
+
+  useEffect(() => {
+    loadGarages();
+  }, []);
 
   const garagesFiltres = garages.filter(garage => {
     const matchFilter = filter === 'tous' || 
       (filter === 'premium' && garage.premium) ||
-      (filter === 'actifs' && garage.statut === 'actif') ||
-      (filter === 'inactifs' && garage.statut === 'inactif');
+      (filter === 'actifs' && garage.statut === 'approved') ||
+      (filter === 'inactifs' && garage.statut !== 'approved');
     
     const matchSearch = garage.nom.toLowerCase().includes(searchTerm.toLowerCase()) ||
       garage.ville.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -189,6 +179,11 @@ const GestionGarages = () => {
               </tr>
             </thead>
             <tbody>
+              {loading && (
+                <tr>
+                  <td colSpan="7" className="py-12 text-center text-gray-500">Chargement...</td>
+                </tr>
+              )}
               {garagesFiltres.length === 0 ? (
                 <tr>
                   <td colSpan="7" className="py-12 text-center text-gray-500">
@@ -239,7 +234,7 @@ const GestionGarages = () => {
                       </div>
                     </td>
                     <td className="py-4 px-6">
-                      {garage.statut === 'actif' ? (
+                      {garage.statut === 'approved' ? (
                         <span className="px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-medium">
                           Actif
                         </span>
@@ -257,7 +252,7 @@ const GestionGarages = () => {
                         >
                           <HiEye className="w-5 h-5" />
                         </button>
-                        {garage.statut === 'actif' ? (
+                        {garage.statut === 'approved' ? (
                           <button
                             onClick={() => suspendreGarage(garage.id)}
                             className="p-2 text-red-600 hover:bg-red-50 rounded-lg"

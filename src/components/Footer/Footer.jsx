@@ -10,15 +10,19 @@ import {
   HiMapPin as HiLocation,
   HiClock
 } from 'react-icons/hi2';
+import Logo from '../Logo/Logo';
 
 const Footer = () => {
   const quickLinks = [
     { name: 'Accueil', link: '/' },
     { name: 'Services', link: '/services' },
-    { name: 'Garages', link: '/recherche-garages' },
-    { name: 'Boutique', link: '/boutique' },
+    { name: 'Recherche', link: '/recherche-garages' },
     { name: 'Garages Premium', link: '/garages-premium' },
-    { name: 'Devenir partenaire', link: '/abonnement' }
+    { name: 'Motos Premium', link: '/motos-premium' },
+    { name: 'Vulcanisateurs Premium', link: '/vulcanisateurs-premium' },
+    { name: 'Boutique', link: '/boutique' },
+    { name: 'S\'abonner', link: '/abonnement' },
+    { name: 'Laisser un témoignage', link: '/temoignage' }
   ];
 
   const legalLinks = [
@@ -35,11 +39,8 @@ const Footer = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 md:gap-12 mb-12">
           {/* À propos / Logo */}
           <div className="lg:col-span-1">
-            <div className="flex items-center space-x-2 mb-4">
-              <div className="bg-gradient-to-br from-joyce-orange to-orange-600 text-white w-10 h-10 rounded-lg flex items-center justify-center font-bold text-xl shadow-lg">
-                J
-              </div>
-              <span className="text-white text-2xl font-bold">JOYCE</span>
+            <div className="mb-4">
+              <Logo showText={true} textColor="text-white" size="lg" />
             </div>
             <p className="text-gray-400 text-sm leading-relaxed mb-6">
               Plateforme de mise en relation entre clients et garagistes. Trouvez rapidement un professionnel près de chez vous grâce à la géolocalisation.
@@ -140,7 +141,7 @@ const Footer = () => {
             {/* Copyright */}
             <div className="text-center md:text-left">
               <p className="text-gray-400 text-sm">
-                © {new Date().getFullYear()} <span className="text-white font-semibold">JOYCE</span>. Tous droits réservés.
+                © {new Date().getFullYear()} <span className="text-white font-semibold">makena</span>. Tous droits réservés.
               </p>
             </div>
 

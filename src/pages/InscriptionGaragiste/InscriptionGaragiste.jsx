@@ -4,21 +4,25 @@ import {
   HiMapPin,
   HiPhone,
   HiEnvelope,
-  HiDocumentText,
-  HiMicrophone,
-  HiStopCircle,
-  HiPlay,
-  HiXMark,
-  HiCloudArrowUp
+  HiChevronRight,
+  HiChevronLeft,
+  HiCheckCircle
 } from 'react-icons/hi2';
+import MapboxMap from '../../components/MapboxMap/MapboxMap';
+import { apiFetch } from '../../lib/api';
 
 const InscriptionGaragiste = () => {
+  const [currentStep, setCurrentStep] = useState(1);
+  const totalSteps = 4;
+
   const [formData, setFormData] = useState({
     pays: '',
     raisonSociale: '',
     rccmIfu: '',
     telephone: '',
     email: '',
+    password: '',
+    confirmPassword: '',
     adresse: '',
     ville: '',
     services: [],
@@ -26,14 +30,8 @@ const InscriptionGaragiste = () => {
     horaires: ''
   });
 
-  const [legalDocument, setLegalDocument] = useState(null);
-  const fileInputRef = useRef(null);
-
-  const [isRecording, setIsRecording] = useState(false);
-  const [audioBlob, setAudioBlob] = useState(null);
-  const [audioUrl, setAudioUrl] = useState(null);
-  const mediaRecorderRef = useRef(null);
   const [location, setLocation] = useState({ lat: null, lng: null });
+  const [submitting, setSubmitting] = useState(false);
 
   const servicesOptions = [
     'Dépannage 24/7',
@@ -66,76 +64,6 @@ const InscriptionGaragiste = () => {
     }
   };
 
-  const handleFileChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      // Vérifier le type de fichier (PDF, JPG, PNG)
-      const validTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg'];
-      if (validTypes.includes(file.type)) {
-        // Vérifier la taille (max 5MB)
-        if (file.size <= 5 * 1024 * 1024) {
-          setLegalDocument(file);
-        } else {
-          alert('Le fichier est trop volumineux. Taille maximum : 5MB');
-          e.target.value = '';
-        }
-      } else {
-        alert('Format de fichier non supporté. Formats acceptés : PDF, JPG, PNG');
-        e.target.value = '';
-      }
-    }
-  };
-
-  const removeDocument = () => {
-    setLegalDocument(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
-
-  const startRecording = () => {
-    navigator.mediaDevices.getUserMedia({ audio: true })
-      .then(stream => {
-        const mediaRecorder = new MediaRecorder(stream);
-        mediaRecorderRef.current = mediaRecorder;
-        const chunks = [];
-
-        mediaRecorder.ondataavailable = (e) => {
-          chunks.push(e.data);
-        };
-
-        mediaRecorder.onstop = () => {
-          const blob = new Blob(chunks, { type: 'audio/webm' });
-          setAudioBlob(blob);
-          const url = URL.createObjectURL(blob);
-          setAudioUrl(url);
-        };
-
-        mediaRecorder.start();
-        setIsRecording(true);
-      })
-      .catch(err => {
-        console.error('Erreur d\'accès au microphone:', err);
-        alert('Impossible d\'accéder au microphone. Vérifiez les permissions.');
-      });
-  };
-
-  const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop();
-      mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
-      setIsRecording(false);
-    }
-  };
-
-  const deleteAudio = () => {
-    if (audioUrl) {
-      URL.revokeObjectURL(audioUrl);
-    }
-    setAudioBlob(null);
-    setAudioUrl(null);
-  };
-
   const getCurrentLocation = () => {
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -153,21 +81,100 @@ const InscriptionGaragiste = () => {
     }
   };
 
-  const handleSubmit = (e) => {
+  const validateStep = (step) => {
+    switch(step) {
+      case 1:
+        return formData.pays && formData.raisonSociale && formData.rccmIfu && formData.telephone && formData.email && formData.password && formData.confirmPassword;
+      case 2:
+        return formData.adresse && formData.ville;
+      case 3:
+        return formData.services.length > 0;
+      case 4:
+        return true; // Description et horaires sont optionnels
+      default:
+        return false;
+    }
+  };
+
+  const nextStep = () => {
+    if (validateStep(currentStep)) {
+      if (currentStep === 1 && formData.password !== formData.confirmPassword) {
+        alert('Les mots de passe ne correspondent pas.');
+        return;
+      }
+      if (currentStep < totalSteps) {
+        setCurrentStep(currentStep + 1);
+      }
+    } else {
+      alert('Veuillez remplir tous les champs obligatoires de cette étape.');
+    }
+  };
+
+  const prevStep = () => {
+    if (currentStep > 1) {
+      setCurrentStep(currentStep - 1);
+    }
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     
-    // Vérifier que le document légal est fourni
-    if (!legalDocument) {
-      alert('Veuillez fournir un document légal de votre entreprise.');
+    if (formData.password !== formData.confirmPassword) {
+      alert('Les mots de passe ne correspondent pas.');
       return;
     }
-    
-    // Ici, on enverrait les données au backend avec le document
-    // Pour l'instant, simulation
-    console.log('Données du formulaire:', formData);
-    console.log('Document légal:', legalDocument);
-    alert('Inscription envoyée ! Votre compte sera validé sous 48h après vérification de vos informations et de votre document légal.');
+
+    if (!validateStep(1) || !validateStep(2) || !validateStep(3)) {
+      alert('Veuillez remplir tous les champs obligatoires.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const fd = new FormData();
+      fd.append('type', 'garage');
+      fd.append('pays', formData.pays);
+      fd.append('raison_sociale', formData.raisonSociale);
+      fd.append('rccm_ifu', formData.rccmIfu);
+      fd.append('telephone', formData.telephone);
+      fd.append('email', formData.email);
+      fd.append('password', formData.password);
+      fd.append('adresse', formData.adresse);
+      fd.append('ville', formData.ville);
+
+      if (Array.isArray(formData.services)) {
+        formData.services.forEach((s) => fd.append('services[]', s));
+      }
+      if (formData.description) fd.append('description', formData.description);
+      if (formData.horaires) fd.append('horaires', formData.horaires);
+
+      if (location.lat != null && location.lng != null) {
+        fd.append('latitude', String(location.lat));
+        fd.append('longitude', String(location.lng));
+      }
+
+      await apiFetch('/api/garage/register', {
+        method: 'POST',
+        body: fd,
+      });
+
+      alert('Inscription envoyée avec succès ! Votre compte sera validé sous 48h après vérification de vos informations.');
+      // Rediriger vers la page de connexion
+      window.location.href = '/garagiste/login';
+    } catch (err) {
+      console.error(err);
+      alert(err?.data?.message || err.message || 'Erreur lors de l\'inscription');
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  const steps = [
+    { number: 1, title: 'Informations de base', icon: HiBuildingOffice },
+    { number: 2, title: 'Localisation', icon: HiMapPin },
+    { number: 3, title: 'Services', icon: HiCheckCircle },
+    { number: 4, title: 'Description', icon: HiEnvelope }
+  ];
 
   return (
     <div className="w-full bg-gray-50 min-h-screen py-8 md:py-12">
@@ -175,24 +182,63 @@ const InscriptionGaragiste = () => {
         {/* Header */}
         <div className="text-center mb-8">
           <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-4">
-            Inscription Garagiste
+            Inscription Garage
           </h1>
           <div className="w-24 h-1 bg-joyce-orange mx-auto mb-4"></div>
           <p className="text-xl text-gray-600">
-            Rejoignez notre réseau et bénéficiez de 3 mois d'essai gratuit
+            Rejoignez notre réseau de professionnels
           </p>
         </div>
 
+        {/* Progress Bar */}
+        <div className="mb-8">
+          <div className="flex items-center justify-between mb-4">
+            {steps.map((step, index) => {
+              const StepIcon = step.icon;
+              const isActive = currentStep === step.number;
+              const isCompleted = currentStep > step.number;
+              
+              return (
+                <React.Fragment key={step.number}>
+                  <div className="flex flex-col items-center flex-1">
+                    <div className={`
+                      w-12 h-12 rounded-full flex items-center justify-center mb-2 transition-all
+                      ${isActive ? 'bg-joyce-orange text-white scale-110' : ''}
+                      ${isCompleted ? 'bg-green-500 text-white' : ''}
+                      ${!isActive && !isCompleted ? 'bg-gray-200 text-gray-500' : ''}
+                    `}>
+                      {isCompleted ? (
+                        <HiCheckCircle className="w-6 h-6" />
+                      ) : (
+                        <StepIcon className="w-6 h-6" />
+                      )}
+                    </div>
+                    <span className={`text-xs font-semibold text-center ${isActive ? 'text-joyce-orange' : isCompleted ? 'text-green-600' : 'text-gray-500'}`}>
+                      {step.title}
+                    </span>
+                  </div>
+                  {index < steps.length - 1 && (
+                    <div className={`
+                      flex-1 h-1 mx-2 transition-all
+                      ${isCompleted ? 'bg-green-500' : 'bg-gray-200'}
+                    `}></div>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Formulaire */}
-        <form onSubmit={handleSubmit} className="bg-white rounded-xl shadow-lg p-6 md:p-8 space-y-6">
-          {/* Informations professionnelles */}
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-4 flex items-center">
-              <HiBuildingOffice className="w-6 h-6 text-joyce-orange mr-2" />
-              Informations professionnelles
-            </h2>
-            
-            <div className="space-y-4">
+        <form onSubmit={handleSubmit} className="bg-white rounded-xl shadow-lg p-6 md:p-8">
+          {/* Étape 1: Informations de base */}
+          {currentStep === 1 && (
+            <div className="space-y-6">
+              <h2 className="text-2xl font-bold text-gray-900 mb-6 flex items-center">
+                <HiBuildingOffice className="w-6 h-6 text-joyce-orange mr-2" />
+                Informations de base
+              </h2>
+              
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">
                   Pays *
@@ -205,8 +251,11 @@ const InscriptionGaragiste = () => {
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-joyce-blue focus:border-joyce-blue outline-none bg-white"
                 >
                   <option value="">Sélectionnez votre pays</option>
-                  <option value="benin">Bénin</option>
-                  <option value="togo">Togo</option>
+                  <option value="Côte d'Ivoire">Côte d'Ivoire</option>
+                  <option value="Bénin">Bénin</option>
+                  <option value="Togo">Togo</option>
+                  <option value="Sénégal">Sénégal</option>
+                  <option value="Burkina Faso">Burkina Faso</option>
                 </select>
               </div>
 
@@ -227,7 +276,7 @@ const InscriptionGaragiste = () => {
 
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  {formData.pays === 'togo' ? 'RCCM / IFU *' : 'RCCM *'}
+                  RCCM / IFU *
                 </label>
                 <input
                   type="text"
@@ -236,11 +285,8 @@ const InscriptionGaragiste = () => {
                   onChange={handleChange}
                   required
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-joyce-blue focus:border-joyce-blue outline-none"
-                  placeholder={formData.pays === 'togo' ? 'RCCM ou IFU' : 'Numéro RCCM'}
+                  placeholder="Numéro RCCM ou IFU"
                 />
-                {formData.pays === 'togo' && (
-                  <p className="text-xs text-gray-500 mt-1">Vous pouvez fournir votre RCCM ou votre IFU (Identifiant Fiscal Unique)</p>
-                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -257,7 +303,7 @@ const InscriptionGaragiste = () => {
                       onChange={handleChange}
                       required
                       className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-joyce-blue focus:border-joyce-blue outline-none"
-                      placeholder={formData.pays === 'benin' ? '+229 XX XX XX XX' : formData.pays === 'togo' ? '+228 XX XX XX XX' : 'Téléphone'}
+                      placeholder="+225 XX XX XX XX"
                     />
                   </div>
                 </div>
@@ -280,80 +326,51 @@ const InscriptionGaragiste = () => {
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
 
-          {/* Document légal */}
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-4 flex items-center">
-              <HiDocumentText className="w-6 h-6 text-joyce-orange mr-2" />
-              Document légal de l'entreprise *
-            </h2>
-            
-            <p className="text-gray-600 text-sm mb-4">
-              Veuillez fournir un document légal justifiant l'existence de votre entreprise 
-              (RCCM, IFU, statuts, etc.). Formats acceptés : PDF, JPG, PNG (max 5MB)
-            </p>
-
-            <div className="space-y-4">
-              {!legalDocument ? (
-                <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 hover:border-joyce-blue transition-colors">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".pdf,.jpg,.jpeg,.png"
-                    onChange={handleFileChange}
-                    required
-                    className="hidden"
-                    id="legalDocument"
-                  />
-                  <label
-                    htmlFor="legalDocument"
-                    className="flex flex-col items-center justify-center cursor-pointer"
-                  >
-                    <HiCloudArrowUp className="w-12 h-12 text-gray-400 mb-3" />
-                    <span className="text-sm font-semibold text-gray-700 mb-1">
-                      Cliquez pour télécharger ou glissez-déposez
-                    </span>
-                    <span className="text-xs text-gray-500">
-                      PDF, JPG ou PNG (max 5MB)
-                    </span>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Mot de passe *
                   </label>
+                  <input
+                    type="password"
+                    name="password"
+                    value={formData.password}
+                    onChange={handleChange}
+                    required
+                    minLength={8}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-joyce-blue focus:border-joyce-blue outline-none"
+                    placeholder="Au moins 8 caractères"
+                  />
                 </div>
-              ) : (
-                <div className="bg-gray-50 rounded-lg p-4 border border-gray-200">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-3">
-                      <HiDocumentText className="w-8 h-8 text-joyce-blue" />
-                      <div>
-                        <p className="font-semibold text-gray-900">{legalDocument.name}</p>
-                        <p className="text-sm text-gray-500">
-                          {(legalDocument.size / 1024).toFixed(2)} KB
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={removeDocument}
-                      className="text-red-500 hover:text-red-600 p-2"
-                      title="Supprimer le document"
-                    >
-                      <HiXMark className="w-6 h-6" />
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
 
-          {/* Localisation */}
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-4 flex items-center">
-              <HiMapPin className="w-6 h-6 text-joyce-orange mr-2" />
-              Localisation
-            </h2>
-            
-            <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Confirmer le mot de passe *
+                  </label>
+                  <input
+                    type="password"
+                    name="confirmPassword"
+                    value={formData.confirmPassword}
+                    onChange={handleChange}
+                    required
+                    minLength={8}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-joyce-blue focus:border-joyce-blue outline-none"
+                    placeholder="Confirmez votre mot de passe"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Étape 2: Localisation */}
+          {currentStep === 2 && (
+            <div className="space-y-6">
+              <h2 className="text-2xl font-bold text-gray-900 mb-6 flex items-center">
+                <HiMapPin className="w-6 h-6 text-joyce-orange mr-2" />
+                Localisation
+              </h2>
+              
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">
                   Adresse complète *
@@ -380,7 +397,7 @@ const InscriptionGaragiste = () => {
                   onChange={handleChange}
                   required
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-joyce-blue focus:border-joyce-blue outline-none"
-                  placeholder={formData.pays === 'benin' ? 'Ex: Cotonou, Porto-Novo...' : formData.pays === 'togo' ? 'Ex: Lomé, Kara...' : 'Ville'}
+                  placeholder="Ex: Abidjan, Yopougon..."
                 />
               </div>
 
@@ -400,136 +417,135 @@ const InscriptionGaragiste = () => {
                 )}
               </div>
 
-              {/* Mapbox sera intégré ici */}
-              <div className="h-64 bg-gray-200 rounded-lg flex items-center justify-center">
-                <p className="text-gray-500">Carte Mapbox (à intégrer)</p>
+              <div className="h-64 rounded-lg overflow-hidden relative border border-gray-200">
+                <MapboxMap
+                  initialLat={location.lat ?? 5.3600}
+                  initialLng={location.lng ?? -4.0083}
+                  editable={true}
+                  onLocationChange={(loc) => setLocation(loc)}
+                />
               </div>
             </div>
-          </div>
+          )}
 
-          {/* Services proposés */}
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">
-              Services proposés *
-            </h2>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              {servicesOptions.map((service) => (
-                <label key={service} className="flex items-center space-x-2 cursor-pointer p-3 border border-gray-300 rounded-lg hover:bg-gray-50">
-                  <input
-                    type="checkbox"
-                    value={service}
-                    checked={formData.services.includes(service)}
-                    onChange={handleChange}
-                    className="w-4 h-4 text-joyce-orange focus:ring-joyce-orange rounded"
-                  />
-                  <span className="text-sm text-gray-700">{service}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          {/* Description audio */}
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-4 flex items-center">
-              <HiMicrophone className="w-6 h-6 text-joyce-orange mr-2" />
-              Description audio de votre garage (optionnel)
-            </h2>
-            <p className="text-gray-600 text-sm mb-4">
-              Enregistrez une description vocale de votre garage pour mieux vous présenter aux clients
-            </p>
-            
-            <div className="space-y-4">
-              {!audioUrl ? (
-                <div className="flex gap-4">
-                  {!isRecording ? (
-                    <button
-                      type="button"
-                      onClick={startRecording}
-                      className="bg-joyce-orange hover:bg-orange-600 text-white font-semibold py-3 px-6 rounded-lg transition-colors flex items-center space-x-2"
-                    >
-                      <HiMicrophone className="w-5 h-5" />
-                      <span>Commencer l'enregistrement</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={stopRecording}
-                      className="bg-red-500 hover:bg-red-600 text-white font-semibold py-3 px-6 rounded-lg transition-colors flex items-center space-x-2"
-                    >
-                      <HiStopCircle className="w-5 h-5" />
-                      <span>Arrêter l'enregistrement</span>
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div className="bg-gray-50 rounded-lg p-4">
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center space-x-3">
-                      <HiPlay className="w-6 h-6 text-joyce-blue" />
-                      <span className="font-semibold">Enregistrement terminé</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={deleteAudio}
-                      className="text-red-500 hover:text-red-600"
-                    >
-                      <HiXMark className="w-6 h-6" />
-                    </button>
-                  </div>
-                  <audio controls src={audioUrl} className="w-full"></audio>
-                </div>
+          {/* Étape 3: Services */}
+          {currentStep === 3 && (
+            <div className="space-y-6">
+              <h2 className="text-2xl font-bold text-gray-900 mb-6 flex items-center">
+                <HiCheckCircle className="w-6 h-6 text-joyce-orange mr-2" />
+                Services proposés
+              </h2>
+              <p className="text-gray-600 mb-4">
+                Sélectionnez les services que vous proposez (au moins un service requis) *
+              </p>
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                {servicesOptions.map((service) => (
+                  <label key={service} className="flex items-center space-x-2 cursor-pointer p-3 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
+                    <input
+                      type="checkbox"
+                      value={service}
+                      checked={formData.services.includes(service)}
+                      onChange={handleChange}
+                      className="w-4 h-4 text-joyce-orange focus:ring-joyce-orange rounded"
+                    />
+                    <span className="text-sm text-gray-700">{service}</span>
+                  </label>
+                ))}
+              </div>
+              {formData.services.length === 0 && (
+                <p className="text-sm text-red-500">Veuillez sélectionner au moins un service</p>
               )}
             </div>
-          </div>
+          )}
 
-          {/* Description texte */}
-          <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">
-              Description de votre garage
-            </label>
-            <textarea
-              name="description"
-              value={formData.description}
-              onChange={handleChange}
-              rows={4}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-joyce-blue focus:border-joyce-blue outline-none resize-none"
-              placeholder="Décrivez votre garage, vos spécialités, vos atouts..."
-            ></textarea>
-          </div>
+          {/* Étape 4: Description */}
+          {currentStep === 4 && (
+            <div className="space-y-6">
+              <h2 className="text-2xl font-bold text-gray-900 mb-6 flex items-center">
+                <HiEnvelope className="w-6 h-6 text-joyce-orange mr-2" />
+                Description et horaires
+              </h2>
+              
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Description de votre garage (optionnel)
+                </label>
+                <textarea
+                  name="description"
+                  value={formData.description}
+                  onChange={handleChange}
+                  rows={4}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-joyce-blue focus:border-joyce-blue outline-none resize-none"
+                  placeholder="Décrivez votre garage, vos spécialités, vos atouts..."
+                ></textarea>
+              </div>
 
-          {/* Horaires */}
-          <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">
-              Horaires d'ouverture
-            </label>
-            <textarea
-              name="horaires"
-              value={formData.horaires}
-              onChange={handleChange}
-              rows={3}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-joyce-blue focus:border-joyce-blue outline-none resize-none"
-              placeholder="Ex: Lun-Ven: 8h-18h, Sam: 9h-12h"
-            ></textarea>
-          </div>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  Horaires d'ouverture (optionnel)
+                </label>
+                <textarea
+                  name="horaires"
+                  value={formData.horaires}
+                  onChange={handleChange}
+                  rows={3}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-joyce-blue focus:border-joyce-blue outline-none resize-none"
+                  placeholder="Ex: Lun-Ven: 8h-18h, Sam: 9h-12h"
+                ></textarea>
+              </div>
 
-          {/* Informations */}
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-            <p className="text-sm text-blue-800">
-              <strong>Important :</strong> Votre compte sera validé manuellement par notre équipe sous 48h après vérification de vos informations professionnelles (RCCM/IFU, document légal). Vous recevrez un email de confirmation une fois validé.
-            </p>
-          </div>
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                <p className="text-sm text-blue-800">
+                  <strong>Important :</strong> Votre compte sera validé manuellement par notre équipe sous 48h après vérification de vos informations professionnelles. Vous recevrez un email de confirmation une fois validé.
+                </p>
+              </div>
+            </div>
+          )}
 
-          {/* Bouton submit */}
-          <div>
+          {/* Navigation */}
+          <div className="flex justify-between items-center mt-8 pt-6 border-t border-gray-200">
             <button
-              type="submit"
-              className="w-full bg-joyce-orange hover:bg-orange-600 text-white font-bold py-4 px-8 rounded-lg shadow-lg transition-all duration-300 transform hover:scale-105"
+              type="button"
+              onClick={prevStep}
+              disabled={currentStep === 1}
+              className={`flex items-center space-x-2 px-6 py-3 rounded-lg font-semibold transition-colors ${
+                currentStep === 1
+                  ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                  : 'bg-gray-200 hover:bg-gray-300 text-gray-700'
+              }`}
             >
-              Soumettre ma demande d'inscription
+              <HiChevronLeft className="w-5 h-5" />
+              <span>Précédent</span>
             </button>
-            <p className="text-sm text-gray-500 text-center mt-4">
-              * Champs obligatoires
-            </p>
+
+            {currentStep < totalSteps ? (
+              <button
+                type="button"
+                onClick={nextStep}
+                className="flex items-center space-x-2 bg-joyce-orange hover:bg-orange-600 text-white font-semibold px-6 py-3 rounded-lg transition-colors"
+              >
+                <span>Suivant</span>
+                <HiChevronRight className="w-5 h-5" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={submitting}
+                className="flex items-center space-x-2 bg-green-600 hover:bg-green-700 text-white font-semibold px-6 py-3 rounded-lg transition-colors disabled:opacity-50"
+              >
+                {submitting ? (
+                  <>
+                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <span>Envoi en cours...</span>
+                  </>
+                ) : (
+                  <>
+                    <HiCheckCircle className="w-5 h-5" />
+                    <span>Soumettre l'inscription</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </form>
       </div>

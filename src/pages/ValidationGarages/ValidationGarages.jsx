@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   HiBuildingOffice,
   HiDocumentText,
@@ -10,65 +10,109 @@ import {
   HiMapPin,
   HiCalendar
 } from 'react-icons/hi2';
+import { apiFetch, authHeader } from '../../lib/api';
+import { getAdminToken } from '../../lib/auth';
 
 const ValidationGarages = () => {
   const [selectedGarage, setSelectedGarage] = useState(null);
+  const [garagesEnAttente, setGaragesEnAttente] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
 
   // Données statiques pour l'exemple
-  const garagesEnAttente = [
-    {
-      id: 1,
-      nom: 'Garage Auto Excellence',
-      raisonSociale: 'Garage Auto Excellence SARL',
-      rccm: 'BJ-123-456-7890-AB',
-      pays: 'Bénin',
-      ville: 'Cotonou',
-      adresse: '123 Avenue de la République',
-      telephone: '+229 96 45 23 10',
-      email: 'contact@garage-excellence.bj',
-      dateInscription: '2024-01-15',
-      documentLegal: 'RCCM-2024.pdf'
-    },
-    {
-      id: 2,
-      nom: 'Mécanique Express',
-      raisonSociale: 'Mécanique Express',
-      rccm: 'TG-987-654-3210-XY',
-      pays: 'Togo',
-      ville: 'Lomé',
-      adresse: '45 Boulevard du 30 Août',
-      telephone: '+228 97 12 34 56',
-      email: 'contact@mecanique-express.tg',
-      dateInscription: '2024-01-14',
-      documentLegal: 'IFU-2024.pdf'
-    },
-    {
-      id: 3,
-      nom: 'Auto Service Pro',
-      raisonSociale: 'Auto Service Pro',
-      rccm: 'BJ-456-789-0123-CD',
-      pays: 'Bénin',
-      ville: 'Porto-Novo',
-      adresse: '78 Rue du Commerce',
-      telephone: '+229 95 67 89 01',
-      email: 'contact@autoservicepro.bj',
-      dateInscription: '2024-01-13',
-      documentLegal: 'RCCM-2024.pdf'
+
+  const mapGarage = (g) => ({
+    id: g.id,
+    nom: g.raison_sociale,
+    raisonSociale: g.raison_sociale,
+    rccm: g.rccm_ifu,
+    pays: g.pays,
+    ville: g.ville,
+    adresse: g.adresse,
+    telephone: g.telephone,
+    email: g.email,
+    dateInscription: g.created_at,
+    documentLegalUrl: g.legal_document_url,
+  });
+
+  const loadPending = async () => {
+    const token = getAdminToken();
+    if (!token) return;
+
+    setLoading(true);
+    try {
+      const data = await apiFetch('/api/admin/garages?status=pending', {
+        headers: {
+          ...authHeader(token),
+        },
+      });
+
+      const items = Array.isArray(data?.data) ? data.data : [];
+      const mapped = items.map(mapGarage);
+      setGaragesEnAttente(mapped);
+      if (mapped.length > 0) {
+        setSelectedGarage(mapped[0]);
+      } else {
+        setSelectedGarage(null);
+      }
+    } catch (e) {
+      console.error(e);
+      alert(e?.data?.message || e.message || 'Erreur chargement garages');
+    } finally {
+      setLoading(false);
     }
-  ];
+  };
+
+  useEffect(() => {
+    loadPending();
+  }, []);
 
   const validerGarage = (id) => {
     if (confirm('Confirmer la validation de ce garage ?')) {
-      alert(`Garage #${id} validé avec succès !`);
-      // Logique de validation
+      const run = async () => {
+        const token = getAdminToken();
+        if (!token) return;
+        try {
+          await apiFetch(`/api/admin/garages/${id}/approve`, {
+            method: 'POST',
+            headers: {
+              ...authHeader(token),
+            },
+          });
+          await loadPending();
+        } catch (e) {
+          console.error(e);
+          alert(e?.data?.message || e.message || 'Erreur validation');
+        }
+      };
+
+      run();
     }
   };
 
   const refuserGarage = (id) => {
     const raison = prompt('Raison du refus (optionnel) :');
     if (raison !== null) {
-      alert(`Garage #${id} refusé. Raison : ${raison || 'Non spécifiée'}`);
-      // Logique de refus
+      const run = async () => {
+        const token = getAdminToken();
+        if (!token) return;
+        try {
+          await apiFetch(`/api/admin/garages/${id}/reject`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...authHeader(token),
+            },
+            body: JSON.stringify({ reason: raison || null }),
+          });
+          await loadPending();
+        } catch (e) {
+          console.error(e);
+          alert(e?.data?.message || e.message || 'Erreur refus');
+        }
+      };
+
+      run();
     }
   };
 
@@ -88,13 +132,40 @@ const ValidationGarages = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Liste des garages en attente */}
         <div className="lg:col-span-2 space-y-4">
+          <div className="bg-white rounded-xl shadow-lg p-4">
+            <div className="relative">
+              <HiMagnifyingGlass className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Rechercher un garage..."
+                className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-600 focus:border-red-600 outline-none"
+              />
+            </div>
+          </div>
+
+          {loading && (
+            <div className="bg-white rounded-xl shadow-lg p-6 text-gray-600">Chargement...</div>
+          )}
+
           {garagesEnAttente.length === 0 ? (
             <div className="bg-white rounded-xl shadow-lg p-12 text-center">
               <HiCheckCircle className="w-16 h-16 text-green-400 mx-auto mb-4" />
               <p className="text-xl text-gray-600">Aucune inscription en attente</p>
             </div>
           ) : (
-            garagesEnAttente.map((garage) => (
+            garagesEnAttente
+              .filter((g) => {
+                if (!searchTerm) return true;
+                const t = searchTerm.toLowerCase();
+                return (
+                  (g.nom || '').toLowerCase().includes(t) ||
+                  (g.ville || '').toLowerCase().includes(t) ||
+                  (g.email || '').toLowerCase().includes(t)
+                );
+              })
+              .map((garage) => (
               <div key={garage.id} className="bg-white rounded-xl shadow-lg p-6">
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center space-x-3">
@@ -183,10 +254,18 @@ const ValidationGarages = () => {
             <div className="space-y-4">
               <div className="bg-gray-50 rounded-lg p-4 text-center">
                 <HiDocumentText className="w-12 h-12 text-gray-400 mx-auto mb-2" />
-                <p className="font-semibold text-gray-900">{selectedGarage.documentLegal}</p>
-                <button className="mt-3 text-red-600 hover:text-red-700 text-sm font-medium">
-                  Télécharger le document
-                </button>
+                {selectedGarage.documentLegalUrl ? (
+                  <a
+                    className="mt-3 inline-block text-red-600 hover:text-red-700 text-sm font-medium"
+                    href={selectedGarage.documentLegalUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Télécharger le document
+                  </a>
+                ) : (
+                  <p className="text-sm text-gray-500">Aucun document</p>
+                )}
               </div>
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                 <p className="text-sm text-blue-800">

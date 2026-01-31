@@ -1,13 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   HiMapPin,
   HiPencil,
   HiCheckCircle,
   HiXMark
 } from 'react-icons/hi2';
+import MapboxMap from '../../components/MapboxMap/MapboxMap';
+import { apiFetch, authHeader } from '../../lib/api';
+import { getGarageToken } from '../../lib/auth';
 
 const LocalisationGaragiste = () => {
   const [isEditing, setIsEditing] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [location, setLocation] = useState({
     adresse: '123 Avenue de la République',
     ville: 'Cotonou',
@@ -17,6 +21,43 @@ const LocalisationGaragiste = () => {
   });
 
   const [formData, setFormData] = useState({ ...location });
+
+  const loadMe = async () => {
+    const token = getGarageToken();
+    if (!token) return;
+
+    setLoading(true);
+    try {
+      const data = await apiFetch('/api/garage/me', {
+        headers: {
+          ...authHeader(token),
+        },
+      });
+
+      const g = data?.garage;
+      if (!g) return;
+
+      const next = {
+        adresse: g.adresse || '',
+        ville: g.ville || '',
+        pays: g.pays || '',
+        latitude: g.latitude != null ? parseFloat(g.latitude) : null,
+        longitude: g.longitude != null ? parseFloat(g.longitude) : null,
+      };
+
+      setLocation(next);
+      setFormData(next);
+    } catch (e) {
+      console.error(e);
+      alert(e?.data?.message || e.message || 'Erreur chargement localisation');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadMe();
+  }, []);
 
   const getCurrentLocation = () => {
     if (navigator.geolocation) {
@@ -44,12 +85,99 @@ const LocalisationGaragiste = () => {
     }));
   };
 
+  const geocodeFromAddress = async (payload) => {
+    const token = import.meta.env.VITE_MAPBOX_TOKEN;
+    if (!token || String(token).includes('.example')) {
+      return null;
+    }
+
+    const parts = [payload.adresse, payload.ville, payload.pays].filter(Boolean);
+    const query = parts.join(', ');
+    if (!query.trim()) return null;
+
+    const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json?access_token=${encodeURIComponent(token)}&limit=1`;
+    const res = await fetch(url);
+    if (!res.ok) {
+      return null;
+    }
+
+    const data = await res.json().catch(() => null);
+    const first = Array.isArray(data?.features) ? data.features[0] : null;
+    const coords = Array.isArray(first?.center) ? first.center : null;
+    if (!coords || coords.length < 2) {
+      return null;
+    }
+
+    return {
+      lng: typeof coords[0] === 'number' ? coords[0] : null,
+      lat: typeof coords[1] === 'number' ? coords[1] : null,
+    };
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
-    setLocation({ ...formData });
-    setIsEditing(false);
-    alert('Localisation mise à jour avec succès !');
-    // Ici, on enverrait les données au backend
+    const run = async () => {
+      const token = getGarageToken();
+      if (!token) return;
+
+      setLoading(true);
+      try {
+        const basePayload = {
+          adresse: formData.adresse,
+          ville: formData.ville,
+          pays: formData.pays,
+        };
+
+        let latitude = Number(formData.latitude);
+        let longitude = Number(formData.longitude);
+
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+          const geo = await geocodeFromAddress(basePayload);
+          if (geo && Number.isFinite(geo.lat) && Number.isFinite(geo.lng)) {
+            latitude = geo.lat;
+            longitude = geo.lng;
+            setFormData((prev) => ({
+              ...prev,
+              latitude: geo.lat,
+              longitude: geo.lng,
+            }));
+          } else {
+            latitude = null;
+            longitude = null;
+          }
+        }
+
+        const payload = {
+          ...basePayload,
+          latitude,
+          longitude,
+        };
+
+        await apiFetch('/api/garage/location', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            ...authHeader(token),
+          },
+          body: JSON.stringify(payload),
+        });
+
+        setLocation({
+          ...formData,
+          latitude,
+          longitude,
+        });
+        setIsEditing(false);
+        alert('Localisation mise à jour avec succès !');
+      } catch (e) {
+        console.error(e);
+        alert(e?.data?.message || e.message || 'Erreur mise à jour');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    run();
   };
 
   const handleCancel = () => {
@@ -106,6 +234,19 @@ const LocalisationGaragiste = () => {
                 />
               </div>
 
+              <div className="h-96 rounded-lg overflow-hidden relative border border-gray-200">
+                <MapboxMap
+                  initialLat={formData.latitude ?? 5.3600}
+                  initialLng={formData.longitude ?? -4.0083}
+                  editable={true}
+                  onLocationChange={(loc) => setFormData({
+                    ...formData,
+                    latitude: loc.lat,
+                    longitude: loc.lng,
+                  })}
+                />
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-2">
@@ -141,29 +282,27 @@ const LocalisationGaragiste = () => {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-2">
-                    Latitude *
+                    Latitude
                   </label>
                   <input
                     type="number"
                     step="any"
                     name="latitude"
-                    value={formData.latitude}
+                    value={formData.latitude ?? ''}
                     onChange={handleChange}
-                    required
                     className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-joyce-blue focus:border-joyce-blue outline-none"
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-2">
-                    Longitude *
+                    Longitude
                   </label>
                   <input
                     type="number"
                     step="any"
                     name="longitude"
-                    value={formData.longitude}
+                    value={formData.longitude ?? ''}
                     onChange={handleChange}
-                    required
                     className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-joyce-blue focus:border-joyce-blue outline-none"
                   />
                 </div>
@@ -181,6 +320,7 @@ const LocalisationGaragiste = () => {
               <div className="flex space-x-4 pt-4">
                 <button
                   type="submit"
+                  disabled={loading}
                   className="flex-1 bg-joyce-orange hover:bg-orange-600 text-white font-semibold py-3 px-6 rounded-lg transition-colors flex items-center justify-center space-x-2"
                 >
                   <HiCheckCircle className="w-5 h-5" />
@@ -215,28 +355,25 @@ const LocalisationGaragiste = () => {
               <div className="grid grid-cols-2 gap-4">
                 <div className="bg-gray-50 rounded-lg p-4">
                   <p className="text-sm text-gray-600 mb-1">Latitude</p>
-                  <p className="text-lg font-semibold text-gray-900">{location.latitude.toFixed(6)}</p>
+                  <p className="text-lg font-semibold text-gray-900">{Number.isFinite(Number(location.latitude)) ? Number(location.latitude).toFixed(6) : '—'}</p>
                 </div>
                 <div className="bg-gray-50 rounded-lg p-4">
                   <p className="text-sm text-gray-600 mb-1">Longitude</p>
-                  <p className="text-lg font-semibold text-gray-900">{location.longitude.toFixed(6)}</p>
+                  <p className="text-lg font-semibold text-gray-900">{Number.isFinite(Number(location.longitude)) ? Number(location.longitude).toFixed(6) : '—'}</p>
                 </div>
+              </div>
+              <div className="h-96 rounded-lg overflow-hidden relative border border-gray-200">
+                <MapboxMap
+                  initialLat={location.latitude ?? 5.3600}
+                  initialLng={location.longitude ?? -4.0083}
+                  markerPosition={{ lat: location.latitude ?? 5.3600, lng: location.longitude ?? -4.0083 }}
+                />
               </div>
             </div>
           )}
         </div>
 
         {/* Carte (placeholder) */}
-        <div className="bg-white rounded-xl shadow-lg p-6 md:p-8">
-          <h2 className="text-xl font-bold text-gray-900 mb-4">Carte</h2>
-          <div className="h-96 bg-gray-200 rounded-lg flex items-center justify-center">
-            <div className="text-center">
-              <HiMapPin className="w-12 h-12 text-gray-400 mx-auto mb-2" />
-              <p className="text-gray-500">Carte Mapbox</p>
-              <p className="text-sm text-gray-400 mt-1">(À intégrer)</p>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   );

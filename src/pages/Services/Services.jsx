@@ -7,10 +7,10 @@ import {
   HiWrenchScrewdriver,
   HiBolt,
   HiSparkles,
-  HiCheckCircle,
-  HiArrowRight
+  HiCheckCircle
 } from 'react-icons/hi2';
 
+// Services component - Updated to remove HiArrowRight
 const Services = () => {
   const [isVisible, setIsVisible] = useState({});
   const sectionRefs = useRef({});
@@ -43,7 +43,7 @@ const Services = () => {
       id: 1,
       icon: HiTruck,
       title: 'Dépannage 24/7',
-      description: 'Trouvez rapidement un garagiste proche grâce à la géolocalisation. Intervention rapide et professionnelle.',
+      image: 'https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?w=800&h=600&fit=crop',
       features: ['Intervention sous 30 minutes', 'Tous types de pannes', 'Remorquage disponible', 'Assistance complète'],
       color: 'from-blue-500 to-blue-600'
     },
@@ -51,7 +51,7 @@ const Services = () => {
       id: 2,
       icon: HiWrenchScrewdriver,
       title: 'Réparation Mécanique',
-      description: 'Réparations de qualité effectuées par des mécaniciens certifiés dans nos garages partenaires.',
+      image: 'https://images.unsplash.com/photo-1605559424843-9e4c228bf1c2?w=800&h=600&fit=crop',
       features: ['Moteur et transmission', 'Freinage et suspension', 'Climatisation', 'Diagnostic complet'],
       color: 'from-orange-500 to-orange-600'
     },
@@ -59,7 +59,7 @@ const Services = () => {
       id: 3,
       icon: HiCog6Tooth,
       title: 'Pièces Auto',
-      description: 'Large gamme de pièces détachées d\'origine et compatibles pour tous les véhicules.',
+      image: 'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&h=600&fit=crop',
       features: ['Pièces d\'origine', 'Livraison rapide', 'Garantie qualité', 'Prix compétitifs'],
       color: 'from-green-500 to-green-600'
     },
@@ -67,7 +67,7 @@ const Services = () => {
       id: 4,
       icon: HiBolt,
       title: 'Entretien & Révision',
-      description: 'Services d\'entretien régulier pour maintenir votre véhicule en parfait état.',
+      image: 'https://images.unsplash.com/photo-1605559424843-9e4c228bf1c2?w=800&h=600&fit=crop',
       features: ['Vidange et filtres', 'Contrôle technique', 'Révision complète', 'Maintenance préventive'],
       color: 'from-purple-500 to-purple-600'
     },
@@ -75,7 +75,7 @@ const Services = () => {
       id: 5,
       icon: HiSparkles,
       title: 'Carrosserie & Peinture',
-      description: 'Restauration et réparation de carrosserie par des professionnels expérimentés.',
+      image: 'https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=800&h=600&fit=crop',
       features: ['Réparation de carrosserie', 'Peinture professionnelle', 'Débosselage sans peinture', 'Rénovation complète'],
       color: 'from-red-500 to-red-600'
     },
@@ -83,7 +83,7 @@ const Services = () => {
       id: 6,
       icon: HiMapPin,
       title: 'Recherche Garage',
-      description: 'Trouvez le garage le plus proche de chez vous parmi notre réseau de partenaires certifiés.',
+      image: 'https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?w=800&h=600&fit=crop',
       features: ['Géolocalisation précise', 'Garages certifiés', 'Avis clients', 'Réservation en ligne'],
       color: 'from-indigo-500 to-indigo-600'
     }
@@ -140,9 +140,16 @@ const Services = () => {
 
                 {/* Contenu */}
                 <div className="p-6">
-                  <p className="text-gray-600 mb-6">{service.description}</p>
+                  {/* Image à la place de la description */}
+                  <div className="mb-6 rounded-lg overflow-hidden">
+                    <img 
+                      src={service.image} 
+                      alt={service.title}
+                      className="w-full h-48 object-cover"
+                    />
+                  </div>
                   
-                  <ul className="space-y-3 mb-6">
+                  <ul className="space-y-3">
                     {service.features.map((feature, idx) => (
                       <li key={idx} className="flex items-start space-x-2">
                         <HiCheckCircle className="w-5 h-5 text-green-500 flex-shrink-0 mt-0.5" />
@@ -150,11 +157,6 @@ const Services = () => {
                       </li>
                     ))}
                   </ul>
-
-                  <button className="w-full bg-joyce-orange hover:bg-orange-600 text-white font-semibold py-3 px-6 rounded-lg transition-all duration-300 transform hover:scale-105 flex items-center justify-center space-x-2 group">
-                    <span>En savoir plus</span>
-                    <HiArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-                  </button>
                 </div>
               </div>
             );
@@ -179,9 +181,8 @@ const Services = () => {
               <HiPhone className="w-5 h-5" />
               <span>Appeler maintenant</span>
             </a>
-            <button className="bg-joyce-blue hover:bg-blue-700 text-white font-bold py-4 px-8 rounded-lg shadow-lg transition-all duration-300 transform hover:scale-105 flex items-center justify-center space-x-2">
+            <button className="bg-joyce-blue hover:bg-blue-700 text-white font-bold py-4 px-8 rounded-lg shadow-lg transition-all duration-300 transform hover:scale-105">
               <span>Demander un devis</span>
-              <HiArrowRight className="w-5 h-5" />
             </button>
           </div>
         </div>

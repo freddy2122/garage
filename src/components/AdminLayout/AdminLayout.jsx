@@ -10,8 +10,11 @@ import {
   HiUsers,
   HiCog6Tooth,
   HiArrowRightOnRectangle,
-  HiShieldCheck
+  HiShieldCheck,
+  HiChatBubbleLeftRight
 } from 'react-icons/hi2';
+import { apiFetch, authHeader } from '../../lib/api';
+import { clearAdminToken, getAdminToken } from '../../lib/auth';
 
 const AdminLayout = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -23,6 +26,7 @@ const AdminLayout = ({ children }) => {
     { path: '/admin/garages', icon: HiBuildingOffice, label: 'Gestion des garages' },
     { path: '/admin/validation', icon: HiCheckCircle, label: 'Validation des inscriptions' },
     { path: '/admin/demandes', icon: HiChartBar, label: 'Toutes les demandes' },
+    { path: '/admin/temoignages', icon: HiChatBubbleLeftRight, label: 'Témoignages' },
     { path: '/admin/utilisateurs', icon: HiUsers, label: 'Utilisateurs' },
     { path: '/admin/statistiques', icon: HiChartBar, label: 'Statistiques' },
     { path: '/admin/parametres', icon: HiCog6Tooth, label: 'Paramètres' },
@@ -44,20 +48,28 @@ const AdminLayout = ({ children }) => {
       <aside className={`
         fixed top-0 left-0 h-full bg-white shadow-lg z-50 transform transition-transform duration-300 ease-in-out
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
-        md:translate-x-0 md:static md:z-auto
+        md:translate-x-0
         w-64
       `}>
         <div className="h-full flex flex-col">
           {/* Header sidebar */}
           <div className="p-6 border-b border-gray-200 flex items-center justify-between">
             <Link to="/" className="flex items-center space-x-2">
-              <div className="w-8 h-8 bg-red-600 rounded-lg flex items-center justify-center">
-                <HiShieldCheck className="text-white w-5 h-5" />
+              <div className="relative">
+                <span className="text-gray-900 text-xl font-bold tracking-wide">makena</span>
+                <svg
+                  className="absolute bottom-0 right-0"
+                  width="50"
+                  height="18"
+                  viewBox="0 0 50 18"
+                  style={{ transform: 'translateX(8px) translateY(2px)' }}
+                >
+                  <line x1="0" y1="13" x2="38" y2="13" stroke="#f97316" strokeWidth="2.5" strokeLinecap="round" />
+                  <circle cx="42" cy="13" r="3.5" fill="#f97316" />
+                  <line x1="4" y1="13" x2="4" y2="7" stroke="#f97316" strokeWidth="2.5" strokeLinecap="round" />
+                </svg>
               </div>
-              <div>
-                <span className="font-bold text-xl text-gray-900 block">JOYCE</span>
-                <span className="text-xs text-gray-500">Administration</span>
-              </div>
+              <span className="text-xs text-gray-500 ml-2">Administration</span>
             </Link>
             <button
               onClick={() => setSidebarOpen(false)}
@@ -101,8 +113,26 @@ const AdminLayout = ({ children }) => {
             </Link>
             <button
               onClick={() => {
-                // Logout logic here
-                navigate('/');
+                const token = getAdminToken();
+                const run = async () => {
+                  try {
+                    if (token) {
+                      await apiFetch('/api/admin/logout', {
+                        method: 'POST',
+                        headers: {
+                          ...authHeader(token),
+                        },
+                      });
+                    }
+                  } catch (e) {
+                    console.error(e);
+                  } finally {
+                    clearAdminToken();
+                    navigate('/admin/login');
+                  }
+                };
+
+                run();
               }}
               className="w-full flex items-center space-x-3 px-4 py-3 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors"
             >
@@ -125,7 +155,7 @@ const AdminLayout = ({ children }) => {
               <HiBars3 className="w-6 h-6" />
             </button>
             <Link to="/" className="flex items-center space-x-2">
-              <span className="font-bold text-lg text-gray-900">JOYCE</span>
+              <span className="font-bold text-lg text-gray-900">makena</span>
               <span className="text-xs text-gray-500">Admin</span>
             </Link>
             <div className="w-6"></div>

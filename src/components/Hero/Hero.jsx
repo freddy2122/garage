@@ -17,6 +17,11 @@ import NosServices from '../NosServices/NosServices';
 const Hero = () => {
   const navigate = useNavigate();
   const [currentSlide, setCurrentSlide] = useState(0);
+  const [searchValues, setSearchValues] = useState({
+    zone: '',
+    ville: '',
+    langue: ''
+  });
 
   const garages = [
     {
@@ -117,14 +122,13 @@ const Hero = () => {
               {/* Zone de panne */}
               <div className="relative flex-1 flex items-center px-4 md:px-6 py-4 md:py-5 border-r border-gray-200">
                 <HiWrenchScrewdriver className="text-joyce-blue w-5 h-5 mr-3 flex-shrink-0" />
-                <select className="flex-1 bg-transparent border-0 outline-none text-gray-700 font-medium cursor-pointer appearance-none pr-8">
-                  <option>Zone de panne</option>
-                  <option>Moteur</option>
-                  <option>Batterie</option>
-                  <option>Pneu crevé</option>
-                  <option>Autre</option>
-                </select>
-                <HiChevronDown className="absolute right-4 md:right-6 text-gray-400 w-4 h-4 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Zone de panne"
+                  value={searchValues.zone}
+                  onChange={(e) => setSearchValues({...searchValues, zone: e.target.value})}
+                  className="flex-1 bg-transparent border-0 outline-none text-gray-700 font-medium placeholder-gray-500"
+                />
               </div>
 
               {/* Séparateur vertical */}
@@ -136,6 +140,8 @@ const Hero = () => {
                 <input 
                   type="text" 
                   placeholder="Ville ou Quartier"
+                  value={searchValues.ville}
+                  onChange={(e) => setSearchValues({...searchValues, ville: e.target.value})}
                   className="flex-1 bg-transparent border-0 outline-none text-gray-700 font-medium placeholder-gray-500"
                 />
               </div>
@@ -145,33 +151,28 @@ const Hero = () => {
 
               {/* Langue */}
               <div className="relative flex-1 flex items-center px-4 md:px-6 py-4 md:py-5 border-r border-gray-200">
-                <select className="flex-1 bg-transparent border-0 outline-none text-gray-700 font-medium cursor-pointer appearance-none pr-8">
-                  <option>Langue</option>
-                  <option>Français</option>
-                  <option>English</option>
-                  <option>العربية</option>
-                </select>
-                <HiChevronDown className="absolute right-4 md:right-6 text-gray-400 w-4 h-4 pointer-events-none" />
-              </div>
-
-              {/* Séparateur vertical */}
-              <div className="hidden md:block w-px bg-gray-200"></div>
-
-              {/* Prix */}
-              <div className="relative flex-1 flex items-center px-4 md:px-6 py-4 md:py-5">
-                <select className="flex-1 bg-transparent border-0 outline-none text-gray-700 font-medium cursor-pointer appearance-none pr-8">
-                  <option>Prix</option>
-                  <option>Tous les prix</option>
-                  <option>€ - Économique</option>
-                  <option>€€ - Moyen</option>
-                  <option>€€€ - Premium</option>
+                <select 
+                  value={searchValues.langue}
+                  onChange={(e) => setSearchValues({...searchValues, langue: e.target.value})}
+                  className="flex-1 bg-transparent border-0 outline-none text-gray-700 font-medium cursor-pointer appearance-none pr-8"
+                >
+                  <option value="">Langue</option>
+                  <option value="fr">Français</option>
+                  <option value="en">English</option>
+                  <option value="local">Langue locale</option>
                 </select>
                 <HiChevronDown className="absolute right-4 md:right-6 text-gray-400 w-4 h-4 pointer-events-none" />
               </div>
 
               {/* Bouton de recherche orange */}
               <button 
-                onClick={() => navigate('/recherche-garages')}
+                onClick={() => {
+                  const params = new URLSearchParams();
+                  if (searchValues.zone) params.set('zone', searchValues.zone);
+                  if (searchValues.ville) params.set('ville', searchValues.ville);
+                  if (searchValues.langue) params.set('langue', searchValues.langue);
+                  navigate(`/recherche-garages?${params.toString()}`);
+                }}
                 className="bg-joyce-orange hover:bg-orange-600 text-white p-4 md:p-5 rounded-r-xl transition-all duration-300 flex items-center justify-center min-w-[60px] md:min-w-[80px] shadow-lg"
               >
                 <HiMagnifyingGlass className="w-6 h-6 md:w-7 md:h-7" />

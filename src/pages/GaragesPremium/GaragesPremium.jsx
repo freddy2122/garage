@@ -7,115 +7,94 @@ import {
   HiPhone,
   HiCheckCircle,
   HiArrowRight,
-  HiMagnifyingGlass
+  HiMagnifyingGlass,
+  HiEnvelope
 } from 'react-icons/hi2';
+import { FaWhatsapp } from 'react-icons/fa';
+import { apiFetch } from '../../lib/api';
+import { useNavigate } from 'react-router-dom';
 
 const GaragesPremium = () => {
+  const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('Tous');
   const [isVisible, setIsVisible] = useState({});
+  const [garages, setGarages] = useState([]);
+  const [loading, setLoading] = useState(false);
   const sectionRefs = useRef({});
 
   const filters = ['Tous', '24/7', 'Mécanique', 'Carrosserie', 'Express'];
 
-  const garages = [
-    {
-      id: 1,
-      name: 'Garage GLOTO',
-      description: '24h/24 Assistance Rapide',
-      specialite: 'Dépannage Express',
-      note: 4.8,
-      avis: 342,
-      distance: '2.5 km',
-      adresse: '45 Rue de la Mécanique, Paris',
-      telephone: '01 23 45 67 89',
-      horaires: '24h/24 - 7j/7',
-      services: ['Dépannage', 'Mécanique', 'Diagnostic'],
-      bgColor: 'bg-blue-600',
-      icon: <HiClock className="w-6 h-6" />,
-      tags: ['24/7', 'Express']
-    },
-    {
-      id: 2,
-      name: 'Atelier Auto Express',
-      description: 'Spécialiste en Mécanique',
-      specialite: 'Réparation Mécanique',
-      note: 4.9,
-      avis: 521,
-      distance: '3.2 km',
-      adresse: '78 Boulevard des Garages, Paris',
-      telephone: '01 98 76 54 32',
-      horaires: 'Lun-Sam: 8h-20h',
-      services: ['Mécanique', 'Freinage', 'Climatisation'],
-      bgColor: 'bg-red-600',
-      icon: <HiWrenchScrewdriver className="w-6 h-6" />,
-      tags: ['Mécanique']
-    },
-    {
-      id: 3,
-      name: 'Auto Service Pro',
-      description: 'Réparation Express',
-      specialite: 'Service Rapide',
-      note: 4.7,
-      avis: 289,
-      distance: '1.8 km',
-      adresse: '12 Avenue de la Réparation, Paris',
-      telephone: '01 11 22 33 44',
-      horaires: '24h/24 - 7j/7',
-      services: ['Express', 'Vidange', 'Contrôle technique'],
-      bgColor: 'bg-green-600',
-      icon: <HiWrenchScrewdriver className="w-6 h-6" />,
-      tags: ['24/7', 'Express']
-    },
-    {
-      id: 4,
-      name: 'Garage Expert',
-      description: 'Service Premium',
-      specialite: 'Haut de Gamme',
-      note: 4.9,
-      avis: 156,
-      distance: '4.1 km',
-      adresse: '90 Rue Premium, Paris',
-      telephone: '01 55 66 77 88',
-      horaires: 'Lun-Ven: 9h-19h',
-      services: ['Premium', 'Carrosserie', 'Peinture'],
-      bgColor: 'bg-purple-600',
-      icon: <HiStar className="w-6 h-6" />,
-      tags: ['Carrosserie']
-    },
-    {
-      id: 5,
-      name: 'Mécanique Express',
-      description: 'Intervention Rapide',
-      specialite: 'Dépannage Urgent',
-      note: 4.6,
-      avis: 412,
-      distance: '2.9 km',
-      adresse: '33 Impasse de la Réparation, Paris',
-      telephone: '01 44 55 66 77',
-      horaires: '24h/24 - 7j/7',
-      services: ['Urgence', 'Dépannage', 'Remorquage'],
-      bgColor: 'bg-orange-600',
-      icon: <HiClock className="w-6 h-6" />,
-      tags: ['24/7', 'Express']
-    },
-    {
-      id: 6,
-      name: 'Carrosserie Pro',
-      description: 'Spécialiste Carrosserie',
-      specialite: 'Restauration',
-      note: 4.8,
-      avis: 234,
-      distance: '5.3 km',
-      adresse: '67 Rue de la Carrosserie, Paris',
-      telephone: '01 77 88 99 00',
-      horaires: 'Lun-Sam: 8h-18h',
-      services: ['Carrosserie', 'Peinture', 'Débosselage'],
-      bgColor: 'bg-indigo-600',
-      icon: <HiWrenchScrewdriver className="w-6 h-6" />,
-      tags: ['Carrosserie']
+  // Fonction pour formater le numéro de téléphone pour WhatsApp
+  const formatPhoneForWhatsApp = (phone) => {
+    if (!phone || typeof phone !== 'string') return null;
+    let cleaned = phone.replace(/[^\d+]/g, '');
+    if (!cleaned || cleaned.length < 8) return null;
+    
+    if (!cleaned.startsWith('+')) {
+      if (cleaned.startsWith('0')) {
+        cleaned = '+225' + cleaned.substring(1);
+      } else {
+        cleaned = '+225' + cleaned;
+      }
     }
-  ];
+    return cleaned;
+  };
+
+  // Fonction pour adapter les données du garage
+  const adaptGarage = (g) => {
+    const bgColors = ['bg-blue-600', 'bg-red-600', 'bg-green-600', 'bg-purple-600', 'bg-orange-600', 'bg-indigo-600'];
+    const randomColor = bgColors[g.id % bgColors.length];
+    
+    return {
+      id: g.id,
+      name: g.raison_sociale,
+      description: g.description || 'Service professionnel de qualité',
+      specialite: Array.isArray(g.services) && g.services.length > 0 ? g.services[0] : 'Service professionnel',
+      note: 5, // Note par défaut
+      avis: 0,
+      distance: g.distance != null ? `${g.distance.toFixed(1)} km` : null,
+      adresse: g.adresse || '',
+      ville: g.ville || '',
+      pays: g.pays || '',
+      telephone: g.telephone || '',
+      email: g.email || '',
+      horaires: g.horaires || 'Non spécifié',
+      services: Array.isArray(g.services) ? g.services : [],
+      photo: g.photo_url || null,
+      bgColor: randomColor,
+      icon: <HiWrenchScrewdriver className="w-6 h-6" />,
+      tags: g.horaires && g.horaires.includes('24') ? ['24/7'] : [],
+      whatsappUrl: g.telephone ? `https://wa.me/${formatPhoneForWhatsApp(g.telephone)}` : null,
+      type: g.type || 'garage'
+    };
+  };
+
+  // Charger les garages premium depuis l'API (uniquement type='garage')
+  const loadPremiumGarages = async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      params.set('type', 'garage'); // Filtrer uniquement les garages auto
+      params.set('subscription_tier', 'premium');
+      params.set('page', '1');
+      params.set('per_page', '50'); // Récupérer plus de résultats pour la page premium
+
+      const data = await apiFetch(`/api/garages?${params.toString()}`);
+      const items = Array.isArray(data?.data) ? data.data : [];
+      const adapted = items.map(adaptGarage);
+      setGarages(adapted);
+    } catch (error) {
+      console.error('Erreur lors du chargement des garages premium:', error);
+      setGarages([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadPremiumGarages();
+  }, []);
 
   useEffect(() => {
     const observers = Object.keys(sectionRefs.current).map((key) => {
@@ -142,7 +121,8 @@ const GaragesPremium = () => {
 
   const filteredGarages = garages.filter(garage => {
     const matchSearch = garage.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                       garage.description.toLowerCase().includes(searchTerm.toLowerCase());
+                       garage.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                       (garage.ville && garage.ville.toLowerCase().includes(searchTerm.toLowerCase()));
     const matchFilter = selectedFilter === 'Tous' || garage.tags.includes(selectedFilter);
     return matchSearch && matchFilter;
   });
@@ -209,9 +189,16 @@ const GaragesPremium = () => {
 
       {/* Grille des garages */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
-        {filteredGarages.length === 0 ? (
+        {loading ? (
           <div className="text-center py-16">
-            <p className="text-gray-600 text-lg">Aucun garage trouvé</p>
+            <div className="w-16 h-16 border-4 border-joyce-orange border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+            <p className="text-gray-600 text-lg">Chargement des garages premium...</p>
+          </div>
+        ) : filteredGarages.length === 0 ? (
+          <div className="text-center py-16">
+            <HiStar className="w-16 h-16 text-gray-400 mx-auto mb-4" />
+            <p className="text-gray-600 text-lg">Aucun garage premium trouvé</p>
+            <p className="text-gray-500 text-sm mt-2">Les garages premium apparaîtront ici une fois qu'ils auront souscrit à l'abonnement Premium</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
@@ -234,16 +221,24 @@ const GaragesPremium = () => {
                     <div className="absolute inset-0 bg-gradient-to-br from-black/20 to-transparent"></div>
                     <div className="relative z-10">
                       <div className="flex items-center justify-between mb-4">
-                        <div className="bg-white/20 backdrop-blur-sm rounded-lg p-3">
-                          {garage.icon}
-                        </div>
-                        <div className="flex items-center space-x-1 bg-black/20 backdrop-blur-sm px-3 py-1 rounded-full">
+                        {garage.photo ? (
+                          <img 
+                            src={garage.photo} 
+                            alt={garage.name}
+                            className="w-16 h-16 rounded-lg object-cover border-2 border-white/30"
+                          />
+                        ) : (
+                          <div className="bg-white/20 backdrop-blur-sm rounded-lg p-3">
+                            {garage.icon}
+                          </div>
+                        )}
+                        <div className="flex items-center space-x-1 bg-yellow-400/30 backdrop-blur-sm px-3 py-1 rounded-full">
                           <HiStar className="w-5 h-5 text-yellow-300 fill-current" />
-                          <span className="font-bold">{garage.note}</span>
+                          <span className="font-bold text-xs">Premium</span>
                         </div>
                       </div>
                       <h3 className="text-2xl font-bold mb-2">{garage.name}</h3>
-                      <p className="text-white/90">{garage.description}</p>
+                      <p className="text-white/90 text-sm line-clamp-2">{garage.description}</p>
                     </div>
                   </div>
 
@@ -277,20 +272,52 @@ const GaragesPremium = () => {
 
                     {/* Informations */}
                     <div className="space-y-2 mb-4 text-sm text-gray-600">
-                      <div className="flex items-center">
-                        <HiMapPin className="w-4 h-4 mr-2 text-joyce-blue" />
-                        <span className="truncate">{garage.adresse}</span>
-                      </div>
-                      <div className="flex items-center">
-                        <HiPhone className="w-4 h-4 mr-2 text-joyce-blue" />
-                        <a href={`tel:${garage.telephone}`} className="hover:text-joyce-orange transition-colors">
-                          {garage.telephone}
-                        </a>
-                      </div>
-                      <div className="flex items-center">
-                        <HiClock className="w-4 h-4 mr-2 text-joyce-blue" />
-                        <span>{garage.horaires}</span>
-                      </div>
+                      {garage.pays && (
+                        <div className="flex items-center">
+                          <HiMapPin className="w-4 h-4 mr-2 text-joyce-blue flex-shrink-0" />
+                          <span className="truncate">{garage.pays}</span>
+                        </div>
+                      )}
+                      {garage.ville && (
+                        <div className="flex items-center">
+                          <HiMapPin className="w-4 h-4 mr-2 text-joyce-blue flex-shrink-0" />
+                          <span className="truncate">{garage.ville}</span>
+                        </div>
+                      )}
+                      {garage.adresse && (
+                        <div className="flex items-center">
+                          <HiMapPin className="w-4 h-4 mr-2 text-joyce-blue flex-shrink-0" />
+                          <span className="truncate">{garage.adresse}</span>
+                        </div>
+                      )}
+                      {garage.distance && (
+                        <div className="flex items-center">
+                          <HiMapPin className="w-4 h-4 mr-2 text-joyce-blue flex-shrink-0" />
+                          <span className="font-semibold text-joyce-blue">{garage.distance}</span>
+                        </div>
+                      )}
+                      {garage.telephone && (
+                        <div className="flex items-center">
+                          <HiPhone className="w-4 h-4 mr-2 text-joyce-blue flex-shrink-0" />
+                          <a href={`tel:${garage.telephone}`} className="hover:text-joyce-orange transition-colors truncate">
+                            {garage.telephone}
+                          </a>
+                        </div>
+                      )}
+                      {garage.email && (
+                        <div className="flex items-center">
+                          <HiEnvelope className="w-4 h-4 mr-2 text-joyce-blue flex-shrink-0" />
+                          <a href={`mailto:${garage.email}`} className="hover:text-joyce-orange transition-colors truncate text-xs">
+                            {garage.email}
+                          </a>
+                        </div>
+                      )}
+                      {garage.horaires && (
+                        <div className="flex items-center">
+                          <HiClock className="w-4 h-4 mr-2 text-joyce-blue flex-shrink-0" />
+                          <span className="truncate">{garage.horaires}</span>
+                        </div>
+                      )}
                     </div>
 
                     {/* Avis */}
@@ -314,14 +341,30 @@ const GaragesPremium = () => {
 
                     {/* Boutons d'action */}
                     <div className="flex gap-2">
-                      <a
-                        href={`tel:${garage.telephone}`}
-                        className="flex-1 bg-joyce-orange hover:bg-orange-600 text-white font-semibold py-3 px-4 rounded-lg transition-all duration-300 transform hover:scale-105 flex items-center justify-center space-x-2"
+                      {garage.telephone && (
+                        <a
+                          href={`tel:${garage.telephone}`}
+                          className="flex-1 bg-joyce-orange hover:bg-orange-600 text-white font-semibold py-3 px-4 rounded-lg transition-all duration-300 transform hover:scale-105 flex items-center justify-center space-x-2"
+                        >
+                          <HiPhone className="w-5 h-5" />
+                          <span>Appeler</span>
+                        </a>
+                      )}
+                      {garage.whatsappUrl && (
+                        <a
+                          href={garage.whatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex-1 bg-green-500 hover:bg-green-600 text-white font-semibold py-3 px-4 rounded-lg transition-all duration-300 transform hover:scale-105 flex items-center justify-center space-x-2"
+                        >
+                          <FaWhatsapp className="w-5 h-5" />
+                          <span>WhatsApp</span>
+                        </a>
+                      )}
+                      <button 
+                        onClick={() => navigate(`/recherche-garages?garage=${garage.id}`)}
+                        className="flex-1 bg-joyce-blue hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg transition-all duration-300 transform hover:scale-105 flex items-center justify-center space-x-2"
                       >
-                        <HiPhone className="w-5 h-5" />
-                        <span>Appeler</span>
-                      </a>
-                      <button className="flex-1 bg-joyce-blue hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg transition-all duration-300 transform hover:scale-105 flex items-center justify-center space-x-2">
                         <span>Voir plus</span>
                         <HiArrowRight className="w-5 h-5" />
                       </button>
@@ -348,7 +391,7 @@ const GaragesPremium = () => {
               href="/garagiste/inscription"
               className="inline-flex items-center bg-joyce-orange hover:bg-orange-600 text-white font-bold py-4 px-8 rounded-lg shadow-lg transition-all duration-300 transform hover:scale-105 space-x-2"
             >
-              <span>Devenir partenaire</span>
+              <span>S'abonner</span>
               <HiArrowRight className="w-5 h-5" />
             </a>
           </div>

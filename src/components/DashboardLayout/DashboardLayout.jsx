@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { 
   HiBars3,
@@ -9,22 +9,63 @@ import {
   HiMicrophone,
   HiCog6Tooth,
   HiArrowRightOnRectangle,
-  HiBuildingOffice
+  HiBuildingOffice,
+  HiCreditCard
 } from 'react-icons/hi2';
+import { apiFetch, authHeader } from '../../lib/api';
+import { clearGarageToken, getGarageToken } from '../../lib/auth';
 
 const DashboardLayout = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [professionalType, setProfessionalType] = useState('garage');
+  const [professionalName, setProfessionalName] = useState('Garage');
   const location = useLocation();
   const navigate = useNavigate();
 
-  const menuItems = [
-    { path: '/garagiste/dashboard', icon: HiHome, label: 'Tableau de bord' },
-    { path: '/garagiste/demandes', icon: HiChartBar, label: 'Demandes' },
-    { path: '/garagiste/localisation', icon: HiMapPin, label: 'Localisation' },
-    { path: '/garagiste/audio', icon: HiMicrophone, label: 'Description audio' },
-    { path: '/garagiste/profil', icon: HiBuildingOffice, label: 'Mon profil' },
-    { path: '/garagiste/parametres', icon: HiCog6Tooth, label: 'Paramètres' },
-  ];
+  // Charger le type de professionnel
+  useEffect(() => {
+    const loadProfessionalType = async () => {
+      const token = getGarageToken();
+      if (!token) return;
+
+      try {
+        const data = await apiFetch('/api/garage/me', {
+          headers: authHeader(token),
+        });
+        const type = data?.garage?.type || 'garage';
+        setProfessionalType(type);
+        
+        // Définir le nom selon le type
+        const names = {
+          'garage': 'Garage',
+          'moto': 'Mécanicien Moto',
+          'vulcanisateur': 'Vulcanisateur'
+        };
+        setProfessionalName(names[type] || 'Garage');
+      } catch (e) {
+        console.error('Error loading professional type:', e);
+      }
+    };
+    loadProfessionalType();
+  }, []);
+
+  // Générer les items de menu selon le type
+  const getMenuItems = () => {
+    const basePath = professionalType === 'garage' ? '/garagiste' : 
+                     professionalType === 'moto' ? '/moto' : '/vulcanisateur';
+    
+    return [
+      { path: `${basePath}/dashboard`, icon: HiHome, label: 'Tableau de bord' },
+      { path: `${basePath}/demandes`, icon: HiChartBar, label: 'Demandes' },
+      { path: `${basePath}/localisation`, icon: HiMapPin, label: 'Localisation' },
+      { path: `${basePath}/audio`, icon: HiMicrophone, label: 'Description audio' },
+      { path: `${basePath}/profil`, icon: HiBuildingOffice, label: 'Mon profil' },
+      { path: `${basePath}/abonnement`, icon: HiCreditCard, label: 'Abonnement' },
+      { path: `${basePath}/parametres`, icon: HiCog6Tooth, label: 'Paramètres' },
+    ];
+  };
+
+  const menuItems = getMenuItems();
 
   const isActive = (path) => location.pathname === path;
 
@@ -42,17 +83,27 @@ const DashboardLayout = ({ children }) => {
       <aside className={`
         fixed top-0 left-0 h-full bg-white shadow-lg z-50 transform transition-transform duration-300 ease-in-out
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
-        md:translate-x-0 md:static md:z-auto
+        md:translate-x-0
         w-64
       `}>
         <div className="h-full flex flex-col">
           {/* Header sidebar */}
           <div className="p-6 border-b border-gray-200 flex items-center justify-between">
             <Link to="/" className="flex items-center space-x-2">
-              <div className="w-8 h-8 bg-joyce-blue rounded-lg flex items-center justify-center">
-                <span className="text-white font-bold text-lg">J</span>
+              <div className="relative">
+                <span className="text-gray-900 text-xl font-bold tracking-wide">makena</span>
+                <svg
+                  className="absolute bottom-0 right-0"
+                  width="50"
+                  height="18"
+                  viewBox="0 0 50 18"
+                  style={{ transform: 'translateX(8px) translateY(2px)' }}
+                >
+                  <line x1="0" y1="13" x2="38" y2="13" stroke="#f97316" strokeWidth="2.5" strokeLinecap="round" />
+                  <circle cx="42" cy="13" r="3.5" fill="#f97316" />
+                  <line x1="4" y1="13" x2="4" y2="7" stroke="#f97316" strokeWidth="2.5" strokeLinecap="round" />
+                </svg>
               </div>
-              <span className="font-bold text-xl text-gray-900">JOYCE</span>
             </Link>
             <button
               onClick={() => setSidebarOpen(false)}
@@ -90,8 +141,28 @@ const DashboardLayout = ({ children }) => {
           <div className="p-4 border-t border-gray-200">
             <button
               onClick={() => {
-                // Logout logic here
-                navigate('/');
+                const token = getGarageToken();
+                const run = async () => {
+                  try {
+                    if (token) {
+                      await apiFetch('/api/garage/logout', {
+                        method: 'POST',
+                        headers: {
+                          ...authHeader(token),
+                        },
+                      });
+                    }
+                  } catch (e) {
+                    console.error(e);
+                  } finally {
+                    clearGarageToken();
+                    const loginPath = professionalType === 'garage' ? '/garagiste/login' :
+                                     professionalType === 'moto' ? '/moto/login' : '/vulcanisateur/login';
+                    navigate(loginPath);
+                  }
+                };
+
+                run();
               }}
               className="w-full flex items-center space-x-3 px-4 py-3 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors"
             >
@@ -114,7 +185,7 @@ const DashboardLayout = ({ children }) => {
               <HiBars3 className="w-6 h-6" />
             </button>
             <Link to="/" className="flex items-center space-x-2">
-              <span className="font-bold text-lg text-gray-900">JOYCE</span>
+              <span className="font-bold text-lg text-gray-900">makena</span>
             </Link>
             <div className="w-6"></div>
           </div>
